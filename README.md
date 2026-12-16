@@ -37,3 +37,17 @@ A barra de título mostra quadro, velocidade, fps real, quadros em cache e ms de
 - Se a leitura de um quadro demora mais que 33 ms (ver "ms/quadro" no título), a reprodução fica abaixo de 30 fps; o player espera o quadro em vez de pular. Aumentar `--cache`, usar SSD e rodar uma segunda vez (cache do SO) ajudam.
 - `--cache N` usa cerca de (N+2) × 12 MB de memória em 4K.
 - A raiz só é procurada quando `--raiz` não é informado; a varredura lê apenas cabeçalhos dos nós.
+
+### Sequencia de instrucoes no terminal MSYS2 UCTR64 (branch 2)
+- Compilar
+mingw32-make 
+- Copiar as DLLs 
+cp /ucrt64/bin/SDL2.dll /ucrt64/bin/libwinpthread-1.dll .
+- Conferir o arquivo de dados
+ls -lh *.dat
+- Descobrir a raiz da arvore
+./achar_raiz arquivo.dat raiz.dat
+- Recuperar o video
+./recuperar arquivo.dat video.yuv --raiz raiz.dat
+- Reproduzir direto da arvore
+./player arquivo.dat --raiz raiz.dat 
