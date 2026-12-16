@@ -63,7 +63,8 @@ int main(int argc, char **argv)
 
     /* 2) quadros */
     FILE *ref = fopen(argv[3], "rb");
-    VideoBT *v = vb_abrir(argv[1], raiz, w, h, 6);
+    int nth = getenv("CARREGADORES") ? atoi(getenv("CARREGADORES")) : 4;
+    VideoBT *v = vb_abrir(argv[1], raiz, w, h, 6, nth);
     CHECA(v != NULL, "vb_abrir");
     if (!v)
         return 1;

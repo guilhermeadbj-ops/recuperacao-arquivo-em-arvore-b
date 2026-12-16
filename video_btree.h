@@ -1,8 +1,9 @@
 /* Acesso a quadros yuv420p guardados numa arvore B+.
  *
- * Uma thread carregadora le os quadros da arvore (bc_buscar, chave a chave)
- * para um cache de quadros indexado por tabela de dispersao e antecipa os
- * proximos quadros na direcao/velocidade da reproducao. */
+ * Varias threads carregadoras (cada uma com a sua BCache) leem os quadros da
+ * arvore (bc_buscar, chave a chave) em paralelo para um cache de quadros
+ * indexado por tabela de dispersao e antecipam os proximos quadros na
+ * direcao/velocidade da reproducao. */
 #ifndef VIDEO_BTREE_H
 #define VIDEO_BTREE_H
 
@@ -20,8 +21,12 @@ typedef struct {
     BCStats bc;
 } VBStats;
 
-/* janela = quantos quadros sao antecipados (o cache tem janela + 2). */
-VideoBT *vb_abrir(const char *arquivo, int raiz, int largura, int altura, int janela);
+#define VB_MAX_CARREGADORES 16
+
+/* janela = quantos quadros sao antecipados (o cache tem janela + 2);
+ * carregadores = numero de threads que leem quadros da arvore ao mesmo tempo. */
+VideoBT *vb_abrir(const char *arquivo, int raiz, int largura, int altura, int janela,
+                  int carregadores);
 void vb_fechar(VideoBT *v);
 
 int64_t vb_total_frames(const VideoBT *v);

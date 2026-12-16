@@ -156,8 +156,9 @@ static void uso(const char *p)
             "  --altura N        (padrao 2160)\n"
             "  --fps N           quadros por segundo (padrao 30)\n"
             "  --cache N         quadros antecipados em memoria (padrao 12, ~12 MB cada em 4K)\n"
+            "  --threads N       threads que leem quadros da arvore em paralelo (padrao 4, max %d)\n"
             "  --loop            reproducao circular\n",
-            p);
+            p, VB_MAX_CARREGADORES);
 }
 
 /* ------------------------------------------------------------------- main */
@@ -169,7 +170,7 @@ int main(int argc, char **argv)
         return 1;
     }
     const char *arvore = argv[1], *raiz_dat = NULL;
-    int w = 3840, h = 2160, fps = 30, cache = 12, loop = 0;
+    int w = 3840, h = 2160, fps = 30, cache = 12, threads = 4, loop = 0;
     for (int i = 2; i < argc; i++) {
         if (!strcmp(argv[i], "--raiz") && i + 1 < argc)
             raiz_dat = argv[++i];
@@ -181,6 +182,8 @@ int main(int argc, char **argv)
             fps = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--cache") && i + 1 < argc)
             cache = atoi(argv[++i]);
+        else if (!strcmp(argv[i], "--threads") && i + 1 < argc)
+            threads = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--loop"))
             loop = 1;
         else {
@@ -203,7 +206,7 @@ int main(int argc, char **argv)
     }
     printf("raiz: no %d\n", raiz);
 
-    VideoBT *vb = vb_abrir(arvore, raiz, w, h, cache);
+    VideoBT *vb = vb_abrir(arvore, raiz, w, h, cache, threads);
     if (!vb)
         return 1;
     const int64_t total = vb_total_frames(vb);
@@ -245,7 +248,7 @@ int main(int argc, char **argv)
     printf("Teclas: ESPACO pausa | setas esq/dir passo | cima/baixo velocidade | R inverte\n"
            "        L loop | PgUp/PgDn +-1 s | Home/End | 0-6 filtros | S salva PPM | F tela cheia | Q sai\n");
 
-    double pos = 0, freq = (double)SDL_GetPerformanceFrequency();
+    double pos = 0, acum = 0, freq = (double)SDL_GetPerformanceFrequency();
     int dir = 1, tocando = 1, vel_i = 3, filtro = 0, rodando = 1, tela_cheia = 0;
     int64_t exibido = -1, pin = -1, foco_f = -1;
     int exibido_filtro = -1, foco_passo = 0, foco_loop = -1, esperando = 0;
@@ -306,39 +309,55 @@ int main(int argc, char **argv)
         double dt = (double)(agora - t_ant) / freq;
         t_ant = agora;
 
-        /* avanca o relogio; se o quadro seguinte ainda nao foi lido da arvore,
-         * espera por ele (a reproducao fica mais lenta, mas nao pula quadros) */
+        /* Avanca a reproducao em passos inteiros de quadros. Ate 1x, mostra todos
+         * os quadros (intervalo = 1/(vel*fps)); acima de 1x, pula quadros: mostra
+         * 1 a cada 'passo' quadros, mantendo ~fps quadros por segundo na tela.
+         * Assim a leitura da arvore custa o mesmo que a 1x e o quadro seguinte
+         * e exatamente o que o carregador antecipa (foco + passo).
+         * Se o proximo quadro ainda nao foi lido, espera por ele (sem acumular
+         * atraso para nao dar saltos depois). */
         esperando = 0;
+        const int passo_exib = VELOCIDADES[vel_i] > 1 ? (int)(VELOCIDADES[vel_i] + 0.5) : 1;
+        const double intervalo = passo_exib / (VELOCIDADES[vel_i] * fps);
         if (tocando) {
-            double novo = pos + dir * VELOCIDADES[vel_i] * fps * dt;
-            if (novo >= (double)total) {
-                if (loop)
-                    novo = fmod(novo, (double)total);
-                else {
-                    novo = (double)(total - 1);
-                    tocando = 0;
+            acum += dt;
+            if (acum >= intervalo) {
+                double novo = pos + (double)dir * passo_exib;
+                if (novo >= (double)total) {
+                    if (loop)
+                        novo = fmod(novo, (double)total);
+                    else {
+                        novo = (double)(total - 1);
+                        tocando = 0;
+                    }
+                } else if (novo < 0) {
+                    if (loop) {
+                        novo = fmod(novo, (double)total) + (double)total;
+                        if (novo >= (double)total)
+                            novo -= (double)total;
+                    } else {
+                        novo = 0;
+                        tocando = 0;
+                    }
                 }
-            } else if (novo < 0) {
-                if (loop) {
-                    novo = fmod(novo, (double)total) + (double)total;
-                    if (novo >= (double)total)
-                        novo -= (double)total;
+                int64_t nf = (int64_t)novo;
+                if (!tocando || nf == (int64_t)pos || vb_pronto(vb, nf)) {
+                    pos = novo;
+                    acum -= intervalo;
                 } else {
-                    novo = 0;
-                    tocando = 0;
+                    esperando = 1;
                 }
+                if (acum > intervalo)
+                    acum = intervalo; /* sem rajadas de recuperacao */
             }
-            int64_t nf = (int64_t)novo;
-            if (nf == exibido || nf == (int64_t)pos || vb_pronto(vb, nf))
-                pos = novo;
-            else
-                esperando = 1;
+        } else {
+            acum = 0;
         }
 
         int64_t atual = (int64_t)pos;
         if (atual >= total)
             atual = total - 1;
-        int passo = dir * (VELOCIDADES[vel_i] > 1 ? (int)(VELOCIDADES[vel_i] + 0.5) : 1);
+        int passo = dir * passo_exib;
         if (atual != foco_f || passo != foco_passo || loop != foco_loop) {
             vb_foco(vb, atual, passo, loop);
             foco_f = atual;
