@@ -54,9 +54,6 @@ ls -lh *.dat
 - Reproduzir direto da arvore
 ./player arquivo.dat --raiz raiz.dat 
 
-- Reproduzir mudando cache e fps
-./player SEU_ARQUIVO.dat --raiz raiz.dat --fps 24 --cache 16 
-
 ### Teclas do player
 | Tecla | Ação |
 |---|---|
